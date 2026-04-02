@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Save the QPU — Q-CTRL</title>
+<link rel="preconnect" href="https://api.fontshare.com">
+<link href="https://api.fontshare.com/v2/css?f[]=satoshi@700,500,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #050508;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Satoshi', system-ui, sans-serif;
+    overflow: hidden;
+  }
+  #qg {
+    position: relative;
+    background: #09090f;
+    border-radius: 16px;
+    overflow: hidden;
+    cursor: none;
+    user-select: none;
+    -webkit-user-select: none;
+    width: 100vw; height: 100vh;
+    border-radius: 0;
+    display: flex; flex-direction: column;
+  }
+  #hud {
+    flex-shrink: 0;
+    padding: 12px 24px;
+    background: rgba(9,9,15,0.98);
+    border-bottom: 1px solid rgba(137,107,245,0.2);
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 28px;
+    align-items: center;
+  }
+  #ga {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #09090f;
+    overflow: hidden;
+  }
+  #cv-wrap { position: relative; flex-shrink: 0; }
+  #char { position: absolute; top: 0; left: 0; pointer-events: none; z-index: 8; display: none; }
+  .buddy-el { position: absolute; pointer-events: none; z-index: 7; }
+  .spop {
+    position: absolute;
+    font-family: 'Roboto Mono', monospace;
+    font-size: 10px; pointer-events: none;
+    z-index: 15; font-weight: 500; white-space: nowrap;
+  }
+  .toast {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    padding: 6px 16px; border-radius: 4px;
+    font-family: 'Roboto Mono', monospace; font-size: 11px; letter-spacing: .08em;
+    z-index: 20; opacity: 0; transition: opacity .3s; pointer-events: none; white-space: nowrap;
+    border: 1px solid #896BF5; color: #c4b8ff; background: rgba(9,9,15,.97);
+  }
+  #ov {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 30; background: rgba(9,9,15,0.95);
+  }
+  .ov-pretitle {
+    font-size: 11px; letter-spacing: .28em; color: #896BF5;
+    font-family: 'Roboto Mono', monospace; margin-bottom: 10px; text-transform: uppercase;
+  }
+  .ov-title { font-size: 38px; font-weight: 700; color: #f0ecff; margin: 0 0 6px; letter-spacing: -.5px; }
+  .ov-sub { font-size: 12px; color: #7a6898; margin: 0 0 28px; font-family: 'Roboto Mono', monospace; letter-spacing: .05em; }
+  .ov-hints { display: flex; gap: 36px; margin-bottom: 36px; }
+  .ov-hint { text-align: center; }
+  .ov-hint-label { font-size: 9px; letter-spacing: .2em; color: #6b5f8a; font-family: 'Roboto Mono', monospace; text-transform: uppercase; }
+  .ov-hint-val { font-size: 13px; color: #9d8fc0; font-family: 'Roboto Mono', monospace; margin-top: 5px; }
+  .ov-btn {
+    font-family: 'Roboto Mono', monospace; font-size: 13px;
+    background: #896BF5; color: #fff; border: none;
+    padding: 14px 40px; border-radius: 6px; cursor: pointer; letter-spacing: .1em;
+  }
+  .ov-btn:hover { background: #7558e0; }
+  .stat-label { font-size: 9px; letter-spacing: .18em; color: #6b5f8a; font-family: 'Roboto Mono', monospace; text-transform: uppercase; }
+  .stat-val { font-size: 20px; font-weight: 700; color: #f0ecff; font-family: 'Roboto Mono', monospace; line-height: 1.2; }
+</style>
+</head>
+<body>
+<div id="qg">
+  <div id="hud">
+    <div>
+      <div style="font-size:16px;font-weight:700;color:#896BF5;letter-spacing:.05em;line-height:1;">Q-CTRL</div>
+      <div style="font-size:9px;letter-spacing:.18em;color:#6b5f8a;font-family:'Roboto Mono',monospace;margin-top:3px;">QPU ERROR MITIGATION</div>
+    </div>
+    <div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;">
+        <span style="font-size:9px;letter-spacing:.18em;color:#6b5f8a;font-family:'Roboto Mono',monospace;">QPU INTEGRITY</span>
+        <span id="int-pct" style="font-size:12px;color:#896BF5;font-family:'Roboto Mono',monospace;font-weight:500;">100%</span>
+      </div>
+      <div style="background:#1e1a35;border-radius:2px;height:6px;overflow:hidden;">
+        <div id="int-bar" style="height:100%;width:100%;background:#896BF5;border-radius:2px;transition:width .4s,background .4s;"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-top:5px;">
+        <span id="err-count" style="font-size:9px;color:#6b5f8a;font-family:'Roboto Mono',monospace;">0 active errors</span>
+        <span id="qpu-status" style="font-size:9px;color:#896BF5;font-family:'Roboto Mono',monospace;font-weight:500;">NOMINAL</span>
+      </div>
+    </div>
+    <div style="display:flex;gap:24px;">
+      <div><div class="stat-label">Fixes</div><div class="stat-val" id="sc">0</div></div>
+      <div><div class="stat-label">Time</div><div class="stat-val" id="tm">1:30</div></div>
+      <div>
+        <div class="stat-label">Agents</div>
+        <div style="display:flex;align-items:baseline;gap:4px;margin-top:1px;">
+          <div class="stat-val" id="agent-count">1</div>
+          <div style="font-size:10px;color:#6b5f8a;font-family:'Roboto Mono',monospace;padding-bottom:1px;">online</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="ga">
+    <div id="cv-wrap">
+      <canvas id="cv"></canvas>
+      <div id="char"></div>
+    </div>
+  </div>
+
+  <div id="ov">
+    <div class="ov-pretitle">Intelligent autonomy</div>
+    <div class="ov-title">Save the QPU</div>
+    <div class="ov-sub">50×50 qubit array · autonomous AI swarm</div>
+    <div class="ov-hints">
+      <div class="ov-hint"><div class="ov-hint-label">Move + click</div><div class="ov-hint-val">fix qubit errors</div></div>
+      <div class="ov-hint"><div class="ov-hint-label">Every 10 fixes</div><div class="ov-hint-val">new agent joins</div></div>
+      <div class="ov-hint"><div class="ov-hint-label">No limit</div><div class="ov-hint-val">keep going</div></div>
+    </div>
+    <button class="ov-btn" id="ob">INITIALISE AI AGENT</button>
+    <div id="ov-score" style="margin-top:22px;font-family:'Roboto Mono',monospace;font-size:12px;color:#6b5f8a;text-align:center;line-height:2;"></div>
+  </div>
+</div>
+
+<script>
+const COLS=50,ROWS=50,SC=2,CHAR_COLOR='#896BF5';
+let C=12,W=600,H=600;
+
+const F={
+  front:{vw:15,vh:15,d:'<rect x="3" width="3" height="3"/><rect x="6" width="3" height="3"/><rect x="9" width="3" height="3"/><rect y="3" width="3" height="3"/><rect x="3" y="3" width="3" height="3"/><rect x="9" y="3" width="3" height="3"/><rect x="12" y="3" width="3" height="3"/><rect y="6" width="3" height="3"/><rect x="3" y="6" width="3" height="3"/><rect x="6" y="6" width="3" height="3"/><rect x="9" y="6" width="3" height="3"/><rect x="12" y="6" width="3" height="3"/><rect y="9" width="3" height="3"/><rect x="12" y="9" width="3" height="3"/><rect x="3" y="12" width="3" height="3"/><rect x="9" y="12" width="3" height="3"/>'},
+  half_blink:{vw:15,vh:15,d:'<rect x="3" width="3" height="3"/><rect x="6" width="3" height="3"/><rect x="6" y="1" width="3" height="3"/><rect x="6" y="5" width="3" height="3"/><rect x="9" width="3" height="3"/><rect y="3" width="3" height="3"/><rect x="3" y="3" width="3" height="3"/><rect x="9" y="3" width="3" height="3"/><rect x="12" y="3" width="3" height="3"/><rect y="6" width="3" height="3"/><rect x="3" y="6" width="3" height="3"/><rect x="6" y="6" width="3" height="3"/><rect x="9" y="6" width="3" height="3"/><rect x="12" y="6" width="3" height="3"/><rect y="9" width="3" height="3"/><rect x="12" y="9" width="3" height="3"/><rect x="3" y="12" width="3" height="3"/><rect x="9" y="12" width="3" height="3"/>'},
+  full_blink:{vw:15,vh:15,d:'<rect x="3" width="3" height="3"/><rect x="6" width="3" height="3"/><rect x="6" y="3" width="3" height="3"/><rect x="9" width="3" height="3"/><rect y="3" width="3" height="3"/><rect x="3" y="3" width="3" height="3"/><rect x="9" y="3" width="3" height="3"/><rect x="12" y="3" width="3" height="3"/><rect y="6" width="3" height="3"/><rect x="3" y="6" width="3" height="3"/><rect x="6" y="6" width="3" height="3"/><rect x="9" y="6" width="3" height="3"/><rect x="12" y="6" width="3" height="3"/><rect y="9" width="3" height="3"/><rect x="12" y="9" width="3" height="3"/><rect x="3" y="12" width="3" height="3"/><rect x="9" y="12" width="3" height="3"/>'},
+  moving_left:{vw:18,vh:15,d:'<rect x="6" width="3" height="3"/><rect x="9" width="3" height="3"/><rect x="12" width="3" height="3"/><rect x="3" y="3" width="3" height="3"/><rect x="9" y="3" width="3" height="3"/><rect x="12" y="3" width="3" height="3"/><rect x="15" y="3" width="3" height="3"/><rect x="3" y="6" width="3" height="3"/><rect x="6" y="6" width="3" height="3"/><rect x="9" y="6" width="3" height="3"/><rect x="12" y="6" width="3" height="3"/><rect x="15" y="6" width="3" height="3"/><rect x="3" y="9" width="3" height="3"/><rect x="15" y="9" width="3" height="3"/><rect y="12" width="3" height="3"/><rect x="12" y="12" width="3" height="3"/>'},
+  moving_right:{vw:18,vh:15,d:'<rect x="3" width="3" height="3"/><rect x="6" width="3" height="3"/><rect x="9" width="3" height="3"/><rect y="3" width="3" height="3"/><rect x="3" y="3" width="3" height="3"/><rect x="6" y="3" width="3" height="3"/><rect x="12" y="3" width="3" height="3"/><rect y="6" width="3" height="3"/><rect x="3" y="6" width="3" height="3"/><rect x="6" y="6" width="3" height="3"/><rect x="9" y="6" width="3" height="3"/><rect x="12" y="6" width="3" height="3"/><rect y="9" width="3" height="3"/><rect x="12" y="9" width="3" height="3"/><rect x="3" y="12" width="3" height="3"/><rect x="15" y="12" width="3" height="3"/>'}
+};
+
+const svgCache={};
+function makeSVG(name){
+  if(!svgCache[name]){const f=F[name];svgCache[name]=`<svg width="${f.vw*SC}" height="${f.vh*SC}" viewBox="0 0 ${f.vw} ${f.vh}" xmlns="http://www.w3.org/2000/svg" style="image-rendering:pixelated;display:block;">${f.d.replace(/<rect /g,`<rect fill="${CHAR_COLOR}" `)}</svg>`;}
+  return svgCache[name];
+}
+function setEl(el,fname,cx,cy){
+  if(el.dataset.k!==fname){el.innerHTML=makeSVG(fname);el.dataset.k=fname;}
+  const f=F[fname];
+  el.style.left=(cx-f.vw*SC/2)+'px';
+  el.style.top=(cy-f.vh*SC/2)+'px';
+}
+
+const qgEl=document.getElementById('qg');
+const hudEl=document.getElementById('hud');
+const cvWrap=document.getElementById('cv-wrap');
+const charEl=document.getElementById('char');
+const cv=document.getElementById('cv');
+let ctx=cv.getContext('2d');
+let gridCv=document.createElement('canvas');
+
+function computeDimensions(){
+  const pad=40;
+  const availW=window.innerWidth-pad;
+  const hudH=hudEl.offsetHeight;
+  const availH=window.innerHeight-hudH-pad;
+  const cFromW=Math.floor(availW/COLS);
+  const cFromH=Math.floor(availH/ROWS);
+  C=Math.max(8,Math.min(cFromW,cFromH,24));
+  W=COLS*C; H=ROWS*C;
+}
+
+function buildGridCanvas(){
+  gridCv=document.createElement('canvas');
+  gridCv.width=W; gridCv.height=H;
+  const gctx=gridCv.getContext('2d');
+  gctx.fillStyle='#09090f'; gctx.fillRect(0,0,W,H);
+  gctx.strokeStyle='rgba(137,107,245,0.08)'; gctx.lineWidth=0.5;
+  for(let i=0;i<=COLS;i++){gctx.beginPath();gctx.moveTo(i*C,0);gctx.lineTo(i*C,H);gctx.stroke();}
+  for(let j=0;j<=ROWS;j++){gctx.beginPath();gctx.moveTo(0,j*C);gctx.lineTo(W,j*C);gctx.stroke();}
+  const dotR=Math.max(1.5,C*0.14);
+  gctx.fillStyle='rgba(137,107,245,0.28)';
+  for(let c=0;c<COLS;c++)for(let r=0;r<ROWS;r++){
+    gctx.beginPath();gctx.arc(c*C+C/2,r*C+C/2,dotR,0,Math.PI*2);gctx.fill();
+  }
+}
+
+function initCanvas(){
+  computeDimensions();
+  cv.width=W; cv.height=H;
+  cv.style.width=W+'px'; cv.style.height=H+'px';
+  ctx=cv.getContext('2d');
+  buildGridCanvas();
+}
+
+let gameState='start',score=0,integrity=100,errors=[],effects=[],errId=0;
+let buddies=[],buddyCount=0,nextBuddyAt=10;
+let mx=250,my=250,pmx=250;
+let blinkPhase=0,blinkMs=0,nextBlink=2500+Math.random()*2000;
+let clickAnim=false,clickMs=0,lastTs=0,timerInt=null,spawnTO=null,raf=null,timeLeft=90;
+
+const scEl=document.getElementById('sc'),tmEl=document.getElementById('tm');
+const intBar=document.getElementById('int-bar'),intPct=document.getElementById('int-pct');
+const errCountEl=document.getElementById('err-count'),qpuStatus=document.getElementById('qpu-status');
+const agentCount=document.getElementById('agent-count');
+
+function fmtTime(s){return Math.floor(s/60)+':'+(s%60<10?'0':'')+s%60;}
+
+function updateHUD(){
+  const i=Math.max(0,Math.round(integrity));
+  intBar.style.width=i+'%';
+  const col=i>60?'#896BF5':i>30?'#d97706':'#e24b4a';
+  intBar.style.background=col; intPct.style.color=col; intPct.textContent=i+'%';
+  errCountEl.textContent=errors.length+(errors.length===1?' active error':' active errors');
+  qpuStatus.textContent=i>75?'NOMINAL':i>50?'DEGRADED':i>25?'CRITICAL':'FAILING';
+  qpuStatus.style.color=col;
+  tmEl.textContent=fmtTime(timeLeft);
+  agentCount.textContent=1+buddyCount;
+}
+
+function showToast(msg){
+  const el=document.createElement('div'); el.className='toast'; el.textContent=msg;
+  cvWrap.appendChild(el);
+  requestAnimationFrame(()=>el.style.opacity='1');
+  setTimeout(()=>{el.style.opacity='0';setTimeout(()=>el.remove(),400);},2400);
+}
+
+function spawnBuddy(){
+  const id=++buddyCount, el=document.createElement('div');
+  el.className='buddy-el'; cvWrap.appendChild(el);
+  buddies.push({id,el,x:Math.random()*W,y:Math.random()*H,blinkPhase:0,blinkMs:0,nextBlink:1800+Math.random()*2400});
+  updateHUD(); showToast(`AGENT-${id} DEPLOYED`);
+}
+
+function addScore(){
+  score++; scEl.textContent=score;
+  integrity=Math.min(100,integrity+0.5);
+  if(score>=nextBuddyAt){spawnBuddy();nextBuddyAt+=10;}
+  updateHUD();
+}
+
+function popText(cx,cy,txt){
+  const el=document.createElement('div'); el.className='spop'; el.textContent=txt;
+  el.style.cssText=`left:${cx+4}px;top:${cy-4}px;opacity:1;color:#c4b8ff;transition:transform .65s ease-out,opacity .45s .2s;`;
+  cvWrap.appendChild(el);
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{el.style.transform='translateY(-30px)';el.style.opacity='0';}));
+  setTimeout(()=>el.remove(),850);
+}
+
+function expireError(err){
+  errors=errors.filter(e=>e.id!==err.id);
+  integrity=Math.max(0,integrity-4);
+  updateHUD();
+  if(integrity<=0)endGame();
+}
+
+function loop(ts){
+  const dt=lastTs?Math.min(ts-lastTs,80):16; lastTs=ts; const now=Date.now();
+  ctx.drawImage(gridCv,0,0);
+  errors.filter(e=>now-e.born>=e.life).forEach(e=>expireError(e));
+
+  const dotR=Math.max(3.5,C*0.36);
+  const pulseMax=Math.max(10,C*1.2);
+  errors.forEach(err=>{
+    const cx=err.col*C+C/2, cy=err.row*C+C/2;
+    const age=now-err.born, pct=age/err.life;
+    const alpha=pct>.7?1-(pct-.7)/.3:1, pulse=(age%900)/900;
+    ctx.strokeStyle=`rgba(226,75,74,${.45*(1-pulse)*alpha})`;
+    ctx.lineWidth=1; ctx.beginPath(); ctx.arc(cx,cy,dotR+pulse*pulseMax,0,Math.PI*2); ctx.stroke();
+    ctx.globalAlpha=alpha;
+    ctx.fillStyle='#e24b4a'; ctx.beginPath(); ctx.arc(cx,cy,dotR,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='rgba(255,170,168,.8)'; ctx.beginPath(); ctx.arc(cx,cy,dotR*.35,0,Math.PI*2); ctx.fill();
+    ctx.globalAlpha=1;
+  });
+
+  const liveEff=[];
+  effects.forEach(ef=>{
+    const t=(now-ef.born)/600; if(t>=1)return; liveEff.push(ef);
+    ctx.globalAlpha=(1-t)*.85; ctx.strokeStyle=CHAR_COLOR;
+    ctx.lineWidth=2; ctx.beginPath(); ctx.arc(ef.cx,ef.cy,dotR+t*dotR*6,0,Math.PI*2); ctx.stroke();
+    ctx.lineWidth=1; ctx.beginPath(); ctx.arc(ef.cx,ef.cy,dotR+t*dotR*3,0,Math.PI*2); ctx.stroke();
+    ctx.globalAlpha=1;
+  });
+  effects=liveEff;
+
+  const vx=mx-pmx; let fname;
+  if(clickAnim){clickMs+=dt;fname='full_blink';if(clickMs>180){clickAnim=false;clickMs=0;}}
+  else if(Math.abs(vx)>2){fname=vx<0?'moving_left':'moving_right';blinkMs=0;blinkPhase=0;}
+  else{
+    blinkMs+=dt;
+    if(blinkPhase===0){fname='front';if(blinkMs>=nextBlink){blinkPhase=1;blinkMs=0;}}
+    else if(blinkPhase===1){fname='half_blink';if(blinkMs>=90){blinkPhase=2;blinkMs=0;}}
+    else if(blinkPhase===2){fname='full_blink';if(blinkMs>=120){blinkPhase=3;blinkMs=0;}}
+    else{fname='half_blink';if(blinkMs>=90){blinkPhase=0;blinkMs=0;nextBlink=2200+Math.random()*2800;}}
+  }
+  pmx=mx; setEl(charEl,fname,mx,my);
+
+  errors.forEach(e=>delete e.claimedBy);
+  const fixQueue=[];
+  const fixDist=Math.max(8,C*0.9);
+  buddies.forEach(buddy=>{
+    let bestDist=Infinity,target=null;
+    errors.forEach(err=>{
+      if(err.claimedBy)return;
+      const d=Math.hypot(buddy.x-(err.col*C+C/2),buddy.y-(err.row*C+C/2));
+      if(d<bestDist){bestDist=d;target=err;}
+    });
+    let bfname;
+    if(target){
+      target.claimedBy=buddy.id;
+      const ex=target.col*C+C/2, ey=target.row*C+C/2;
+      if(bestDist<fixDist){fixQueue.push({buddy,err:target});bfname='full_blink';}
+      else{
+        const dx=ex-buddy.x, dy=ey-buddy.y, spd=C*9*dt/1000;
+        buddy.x+=dx/bestDist*spd; buddy.y+=dy/bestDist*spd;
+        bfname=dx<0?'moving_left':'moving_right';
+        buddy.blinkMs=0; buddy.blinkPhase=0;
+      }
+    } else {
+      buddy.blinkMs+=dt;
+      if(buddy.blinkPhase===0){bfname='front';if(buddy.blinkMs>=buddy.nextBlink){buddy.blinkPhase=1;buddy.blinkMs=0;}}
+      else if(buddy.blinkPhase===1){bfname='half_blink';if(buddy.blinkMs>=90){buddy.blinkPhase=2;buddy.blinkMs=0;}}
+      else if(buddy.blinkPhase===2){bfname='full_blink';if(buddy.blinkMs>=120){buddy.blinkPhase=3;buddy.blinkMs=0;}}
+      else{bfname='half_blink';if(buddy.blinkMs>=90){buddy.blinkPhase=0;buddy.blinkMs=0;buddy.nextBlink=1800+Math.random()*2500;}}
+    }
+    setEl(buddy.el,bfname,buddy.x,buddy.y);
+  });
+
+  if(fixQueue.length>0){
+    const fixedIds=new Set(fixQueue.map(f=>f.err.id));
+    errors=errors.filter(e=>!fixedIds.has(e.id));
+    fixQueue.forEach(({err})=>{
+      const cx=err.col*C+C/2, cy=err.row*C+C/2;
+      effects.push({cx,cy,born:now}); popText(cx,cy,'FIXED'); addScore();
+    });
+  }
+  raf=requestAnimationFrame(loop);
+}
+
+function spawnError(){
+  if(gameState!=='playing')return;
+  let col,row,tries=0;
+  do{col=Math.floor(Math.random()*COLS);row=Math.floor(Math.random()*ROWS);tries++;}
+  while(tries<30&&errors.some(e=>Math.abs(e.col-col)<3&&Math.abs(e.row-row)<3));
+  errors.push({id:++errId,col,row,born:Date.now(),life:2600+Math.random()*2000});
+  updateHUD();
+  const elapsed=90-timeLeft, pressure=Math.max(0,(buddyCount-2)*30);
+  spawnTO=setTimeout(spawnError,Math.max(200,1100-elapsed*6-pressure));
+}
+
+function startGame(e){
+  if(e)e.stopPropagation();
+  initCanvas();
+  score=0; integrity=100; timeLeft=90; errors=[]; effects=[]; errId=0;
+  buddies.forEach(b=>b.el.remove());
+  buddies=[]; buddyCount=0; nextBuddyAt=10;
+  mx=W/2; my=H/2; pmx=W/2;
+  scEl.textContent='0';
+  cvWrap.querySelectorAll('.spop,.toast').forEach(el=>el.remove());
+  gameState='playing';
+  document.getElementById('ov').style.display='none';
+  charEl.style.display='block';
+  lastTs=0; blinkPhase=0; blinkMs=0; clickAnim=false;
+  nextBlink=2200+Math.random()*2800;
+  cancelAnimationFrame(raf); raf=requestAnimationFrame(loop);
+  clearTimeout(spawnTO);
+  spawnError(); setTimeout(spawnError,500); setTimeout(spawnError,1100);
+  clearInterval(timerInt);
+  timerInt=setInterval(()=>{timeLeft--;updateHUD();if(timeLeft<=0)endGame();},1000);
+  updateHUD();
+}
+
+function endGame(){
+  gameState='gameover';
+  clearInterval(timerInt); clearTimeout(spawnTO); cancelAnimationFrame(raf);
+  errors=[]; effects=[];
+  charEl.style.display='none';
+  buddies.forEach(b=>b.el.style.display='none');
+  document.getElementById('ob').textContent='PLAY AGAIN';
+  document.getElementById('ov-score').innerHTML=
+    `<span style="color:#896BF5;font-size:16px;">${score} errors corrected</span><br>`+
+    `<span style="color:#7a6898;">Final integrity: ${Math.round(integrity)}%</span><br>`+
+    `<span style="color:#7a6898;">Peak swarm size: ${1+buddyCount} agents</span>`;
+  document.getElementById('ov').style.display='flex';
+}
+
+qgEl.addEventListener('mousemove',e=>{
+  const r=cv.getBoundingClientRect();
+  mx=Math.max(0,Math.min(W-1,e.clientX-r.left));
+  my=Math.max(0,Math.min(H-1,e.clientY-r.top));
+  if(gameState==='start')charEl.style.display='block';
+});
+qgEl.addEventListener('mouseleave',()=>charEl.style.display='none');
+qgEl.addEventListener('mouseenter',()=>{if(gameState!=='gameover')charEl.style.display='block';});
+qgEl.addEventListener('click',e=>{
+  if(gameState!=='playing')return;
+  const r=cv.getBoundingClientRect();
+  const cx=e.clientX-r.left, cy=e.clientY-r.top;
+  const hitR=Math.max(20,C*2.2);
+  let hit=null,best=Infinity;
+  errors.forEach(err=>{
+    const ex=err.col*C+C/2, ey=err.row*C+C/2;
+    const d=Math.hypot(cx-ex,cy-ey);
+    if(d<hitR&&d<best){best=d;hit=err;}
+  });
+  if(hit){
+    const ex=hit.col*C+C/2, ey=hit.row*C+C/2;
+    effects.push({cx:ex,cy:ey,born:Date.now()});
+    errors=errors.filter(e=>e.id!==hit.id);
+    popText(ex,ey,'CORRECTED'); clickAnim=true; clickMs=0; addScore();
+  }
+});
+document.getElementById('ob').addEventListener('click',startGame);
+
+window.addEventListener('resize',()=>{if(gameState!=='playing')initCanvas();});
+initCanvas();
+</script>
+</body>
+</html>
